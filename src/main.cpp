@@ -5,7 +5,9 @@
 #include <fstream>
 #include <iostream>
 #include <cmath>
-#include <algorithm> // Required for std::remove_if
+#include <algorithm> 
+#include <random>
+#include <ctime>  
 
 const float NODE_RADIUS = 24.f;
 
@@ -102,6 +104,51 @@ bool loadGraph(const std::string& filename, std::vector<Node>& nodes, std::vecto
     return true;
 }
 
+void generateRandomGraph(int numVertices, std::vector<Node>& nodes, std::vector<Edge>& edges, std::vector<int>& nodeColors,
+                         const sf::Font* font, sf::Vector2u windowSize) {
+    // 1. Clear the existing graph data
+    nodes.clear();
+    edges.clear();
+    nodeColors.clear();
+
+    if (numVertices <= 0) return;
+
+    // 2. Setup for modern random number generation
+    std::mt19937 rng(static_cast<unsigned int>(std::time(nullptr)));
+    std::uniform_int_distribution<int> x_dist(NODE_RADIUS + 10, windowSize.x - NODE_RADIUS - 150); // Keep away from UI
+    std::uniform_int_distribution<int> y_dist(NODE_RADIUS + 10, windowSize.y - NODE_RADIUS - 10);
+    std::uniform_real_distribution<float> prob_dist(0.0f, 1.0f);
+
+    // 3. Create nodes at random positions
+    for (int i = 0; i < numVertices; ++i) {
+        Node n;
+        n.id = i + 1; // Simple ID assignment
+        n.circle.setRadius(NODE_RADIUS);
+        n.circle.setOrigin(NODE_RADIUS, NODE_RADIUS);
+        n.circle.setPosition(sf::Vector2f(x_dist(rng), y_dist(rng)));
+        n.circle.setFillColor(sf::Color(100, 200, 250));
+        if (font) {
+            n.label.setFont(*font);
+            n.label.setString(std::to_string(n.id));
+            n.label.setCharacterSize(18);
+            centerText(n.label);
+            n.label.setPosition(n.circle.getPosition());
+        }
+        nodes.push_back(n);
+    }
+
+    // 4. Create random edges based on a probability
+    const float edgeProbability = 0.15f; // 15% chance of an edge between any two nodes
+    for (int i = 0; i < numVertices; ++i) {
+        for (int j = i + 1; j < numVertices; ++j) {
+            if (prob_dist(rng) < edgeProbability) {
+                edges.push_back({i, j});
+            }
+        }
+    }
+    std::cout << "Generated a random graph with " << numVertices << " vertices and " << edges.size() << " edges.\n";
+}
+
 int main() {
     sf::RenderWindow window(sf::VideoMode(1000, 700), "C++ Graph Editor (SFML) [Fixed]");
     window.setFramerateLimit(60);
@@ -119,6 +166,12 @@ int main() {
     }
 
     int nextId = 1;
+
+    // --- NEW: State variables for the status message ---
+    sf::Text statusMessage;
+    sf::Clock statusMessageClock;
+    bool showStatusMessage = false;
+    const float STATUS_MESSAGE_DURATION_SECONDS = 3.0f;
 
     std::optional<int> selectedForEdge; // Index of node selected for edge creation
     int draggingNode = -1;
@@ -138,17 +191,40 @@ int main() {
         sf::Color(128, 0, 128)  // Purple
     };
 
+    // --- NEW: State variable for the generator ---
+    int numVerticesToGenerate = 10; // Default number of vertices
+
     // --- NEW: UI Elements for the "Paint" button ---
     sf::RectangleShape paintButton(sf::Vector2f(100, 40));
     paintButton.setPosition(880, 20);
     paintButton.setFillColor(sf::Color(80, 80, 80));
     sf::Text paintButtonText;
+
+    // --- NEW: UI Elements for the "Generate" button ---
+    sf::RectangleShape generateButton(sf::Vector2f(100, 40));
+    generateButton.setPosition(880, 70); // Positioned below the paint button
+    generateButton.setFillColor(sf::Color(80, 80, 80));
+    sf::Text generateButtonText;
+
     if (fontLoaded) {
         paintButtonText.setFont(font);
         paintButtonText.setString("Paint");
         paintButtonText.setCharacterSize(20);
         centerText(paintButtonText);
         paintButtonText.setPosition(paintButton.getPosition() + paintButton.getSize() / 2.f);
+
+        // --- NEW: Setup for generate button text ---
+        generateButtonText.setFont(font);
+        generateButtonText.setString("Generate");
+        generateButtonText.setCharacterSize(20);
+        centerText(generateButtonText);
+        generateButtonText.setPosition(generateButton.getPosition() + generateButton.getSize() / 2.f);
+
+        // --- NEW: Setup for the status message text ---
+        statusMessage.setFont(font);
+        statusMessage.setCharacterSize(24);
+        statusMessage.setFillColor(sf::Color::Yellow);
+        // We will set the string and position later, when it's triggered
     }
 
     while (window.isOpen()) {
@@ -179,25 +255,44 @@ int main() {
                             
                             // 2. Call the reduction and solver
                             std::cout << "Attempting to color graph with " << k_colors << " colors...\n";
-                            reduce_graph_to_sat(g, k_colors, nodeColors);
+                            bool success = reduce_graph_to_sat(g, k_colors, nodeColors);
 
                             cout << "Amount of nodes " << nodes.size() << endl;
                             cout << "Amount of colors assigned " << nodeColors.size() << endl;
 
-                            for(int i = 0; i < nodeColors.size(); i++){
-                                cout << "Node " << i << " Color " << nodeColors[i] << endl;
-                            }
+                            if(success){
+                                for(int i = 0; i < nodeColors.size(); i++){
+                                    cout << "Node " << i << " Color " << nodeColors[i] << endl;
+                                }
 
-                            // 3. Apply the new colors to the nodes
-                            for (size_t i = 0; i < nodes.size(); ++i) {
-                                if (i <= (nodeColors.size() + 1) && nodeColors[i] != -1) {
-                                    int color_idx = nodeColors[i];
-                                    nodes[i].circle.setFillColor(colorPalette[color_idx % colorPalette.size()]);
-                                } else {
-                                    nodes[i].circle.setFillColor(sf::Color::White); // Mark nodes that couldn't be colored
-                                    std::cout << "Vertex " << nodes[i].id << " could not be colored.\n";
+                                // 3. Apply the new colors to the nodes
+                                for (size_t i = 0; i < nodes.size(); ++i) {
+                                    if (i <= (nodeColors.size() + 1) && nodeColors[i] != -1) {
+                                        int color_idx = nodeColors[i];
+                                        nodes[i].circle.setFillColor(colorPalette[color_idx % colorPalette.size()]);
+                                    } else {
+                                        nodes[i].circle.setFillColor(sf::Color::White); // Mark nodes that couldn't be colored
+                                        std::cout << "Vertex " << nodes[i].id << " could not be colored.\n";
+                                    }
                                 }
                             }
+                            // --- NEW: Trigger the UI message on failure ---
+                            else {
+                                statusMessage.setString("No Solution Found!");
+                                centerText(statusMessage); // Re-center in case text changes
+                                statusMessage.setPosition(window.getSize().x / 2.0f, window.getSize().y / 2.0f);
+                                
+                                showStatusMessage = true;
+                                statusMessageClock.restart(); // Start the timer
+                            }
+                            break; // Prevent creating a node on top of the button
+                        }
+
+                        // --- NEW: Check if Generate button was clicked ---
+                        if (generateButton.getGlobalBounds().contains(mpos)) {
+                            showStatusMessage = false; 
+                            generateRandomGraph(numVerticesToGenerate, nodes, edges, nodeColors, fontLoaded ? &font : nullptr, window.getSize());
+                            nextId = numVerticesToGenerate + 1; // Reset the ID counter
                             break; // Prevent creating a node on top of the button
                         }
 
@@ -289,6 +384,11 @@ int main() {
                     } else if (event.key.code == sf::Keyboard::Down) {
                         if (k_colors > 1) k_colors--;
                     }
+                    else if (event.key.code == sf::Keyboard::Right) {
+                        numVerticesToGenerate++;
+                    } else if (event.key.code == sf::Keyboard::Left) {
+                        if (numVerticesToGenerate > 1) numVerticesToGenerate--;
+                    }
                     if (event.key.code == sf::Keyboard::S) {
                         saveGraph("graph.txt", nodes, edges);
                     } else if (event.key.code == sf::Keyboard::L) {
@@ -334,6 +434,9 @@ int main() {
             window.draw(paintButton);
             window.draw(paintButtonText);
 
+            window.draw(generateButton);      
+            window.draw(generateButtonText); 
+
             // Draw HUD Text
             sf::Text hud;
             hud.setFont(font);
@@ -343,7 +446,7 @@ int main() {
             // Update HUD to show instructions for coloring
             std::string hudString = "Left click: create/drag. Ctrl+Click: create edge.\n";
             hudString += "Right click: delete node. S: save | L: load\n";
-            hudString += "Use UP/DOWN arrows to change k. Press Paint to color.";
+            hudString += "UP/DOWN: change k | LEFT/RIGHT: change vertex count";
             hud.setString(hudString);
             hud.setPosition(8.f, 8.f);
             window.draw(hud);
@@ -353,8 +456,24 @@ int main() {
             k_text.setFont(font);
             k_text.setString("k = " + std::to_string(k_colors));
             k_text.setCharacterSize(20);
-            k_text.setPosition(880, 70);
+            k_text.setPosition(880, 120);
             window.draw(k_text);
+
+            // --- NEW: Draw vertex count text ---
+            sf::Text vertex_count_text;
+            vertex_count_text.setFont(font);
+            vertex_count_text.setString("V = " + std::to_string(numVerticesToGenerate));
+            vertex_count_text.setCharacterSize(20);
+            vertex_count_text.setPosition(880, 150);
+            window.draw(vertex_count_text);
+        }
+        if (showStatusMessage) {
+            // Check if the message's time has expired
+            if (statusMessageClock.getElapsedTime().asSeconds() < STATUS_MESSAGE_DURATION_SECONDS) {
+                window.draw(statusMessage);
+            } else {
+                showStatusMessage = false; // Deactivate the message
+            }
         }
 
         window.display();

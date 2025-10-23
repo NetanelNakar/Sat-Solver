@@ -48,7 +48,7 @@ vector<int> iterative_repair(vector<vector<int>> clauses, int num_variables, int
         iteration++;
         if(iteration >= max_iterations) {
             cout << "Max iterations reached. No solution found." << endl;
-            return assignment;
+            return vector<int>();;
         }
     }
 
@@ -62,35 +62,63 @@ vector<int> iterative_repair(vector<vector<int>> clauses, int num_variables, int
 }
 
 vector<int> backtrack_sat_solver(vector<vector<int>> clauses, int num_variables, int num_clauses) {
-    vector<int> assignment;
+
+    // for(int i = 0; i < num_clauses; i++) {
+    //     cout << "Clause " << i + 1 << ": ";
+    //     for(int literal : clauses[i]) {
+    //         cout << literal << " ";
+    //     }
+    //     cout << endl;
+    // }
+
+    // cout << endl;
+
+    vector<int> assignment(num_variables, 0);
+    vector<int> unit_assigments(num_variables, 0);
+
     int var = 0;
     bool clause_unsatisfied;
     bool formula_unsatisfied = false;
 
     while (var < num_variables) {
+        // cout << endl; 
+
+        // for(int i = 0; i < num_variables; i++) {
+        //     if (unit_assigments[i]){
+        //      cout << i + 1 << " Is a unit with value " << assignment[i] << " | ";
+        //     }
+        // }
+
+        // cout << endl;
+
         if(!formula_unsatisfied){
-            assignment.push_back(0);
-        } else{
-            if(assignment[var] == 0){
+            if(!unit_assigments[var]){
+                assignment[var] = 0;
+            }
+        }
+        else {
+            if(assignment[var] == 0 && !unit_assigments[var]){
+                fill(unit_assigments.begin() + var, unit_assigments.end(), 0);
                 formula_unsatisfied = false;
                 assignment[var] = 1;
             } else {
                 if(var > 0){
-                    assignment[var] = 0;
                     var--;
                     continue;
                 } else {
-                    return assignment;
+                    return vector<int>();
                 }
                 
             }
         }
-        // cout << "Trying to give " << var << " This value: " << assignment[var] << endl;
+
+        //  cout << "Trying to give " << var + 1 << " This value: " << assignment[var] << endl;
 
         for(vector<int> clause : clauses){
             clause_unsatisfied = true;
+
             for(int literal : clause){
-                if(abs(literal) > (var + 1)){
+                if(!unit_assigments[abs(literal) - 1] && abs(literal) > (var + 1)){
                     clause_unsatisfied = false;
                 }
                 else if(literal < 0 && assignment[-literal - 1] == 0){
@@ -99,12 +127,48 @@ vector<int> backtrack_sat_solver(vector<vector<int>> clauses, int num_variables,
                     clause_unsatisfied = false;
                 }
             }
+
             if(clause_unsatisfied){
                 formula_unsatisfied = true;
-                var--;
+                break;
             }
         }
-        var++;
+
+        if(!formula_unsatisfied){
+            for(vector<int> clause : clauses){
+                int unit = 0;
+
+                for(int literal : clause){
+                    if(!unit_assigments[abs(literal) - 1] && abs(literal) > (var + 1)){
+                        if(unit != 0){
+                            unit = 0;
+                            break;
+                        }
+                        unit = literal;
+                    }
+                    else if(literal < 0 && assignment[-literal - 1] == 0){
+                        unit = 0;
+                        break;
+                    } else if(literal > 0 && assignment[literal - 1] == 1){
+                        unit = 0;
+                        break;
+                    }
+                }
+
+                if(unit != 0){
+                    //cout << "Found unit: " << unit << " In clause: ";
+                    // for(int literal : clause) {
+                    //     cout << literal << " ";
+                    // }
+                    // cout << endl;
+
+                    unit_assigments[abs(unit) - 1] = 1;
+                    if(unit > 0) assignment[abs(unit) - 1] = 1;
+                }
+            }
+            
+            var++;
+        }
     }
 
     return assignment;

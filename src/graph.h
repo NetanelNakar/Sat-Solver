@@ -22,4 +22,4 @@ struct graph
     vector<vector<int>> adj;
 };
 
-void reduce_graph_to_sat(graph g, int k, vector<int>& nodeColors);
+bool reduce_graph_to_sat(graph g, int k, vector<int>& nodeColors);

@@ -36,7 +36,7 @@ void reduce_graph_to_sat(graph g, int k, std::vector<int>& coloring_result){
         }
     }
     
-    std::vector<int> assignment = iterative_repair(clauses, g.vertices * k, clauses.size());
+    std::vector<int> assignment = backtrack_sat_solver(clauses, g.vertices * k, clauses.size());
 
     // std::cout << "---------------" << "Final Coloring:" << std::endl;
 

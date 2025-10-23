@@ -61,6 +61,55 @@ vector<int> iterative_repair(vector<vector<int>> clauses, int num_variables, int
     return assignment;
 }
 
+vector<int> backtrack_sat_solver(vector<vector<int>> clauses, int num_variables, int num_clauses) {
+    vector<int> assignment;
+    int var = 0;
+    bool clause_unsatisfied;
+    bool formula_unsatisfied = false;
+
+    while (var < num_variables) {
+        if(!formula_unsatisfied){
+            assignment.push_back(0);
+        } else{
+            if(assignment[var] == 0){
+                formula_unsatisfied = false;
+                assignment[var] = 1;
+            } else {
+                if(var > 0){
+                    assignment[var] = 0;
+                    var--;
+                    continue;
+                } else {
+                    return assignment;
+                }
+                
+            }
+        }
+        // cout << "Trying to give " << var << " This value: " << assignment[var] << endl;
+
+        for(vector<int> clause : clauses){
+            clause_unsatisfied = true;
+            for(int literal : clause){
+                if(abs(literal) > (var + 1)){
+                    clause_unsatisfied = false;
+                }
+                else if(literal < 0 && assignment[-literal - 1] == 0){
+                    clause_unsatisfied = false;
+                } else if(literal > 0 && assignment[literal - 1] == 1){
+                    clause_unsatisfied = false;
+                }
+            }
+            if(clause_unsatisfied){
+                formula_unsatisfied = true;
+                var--;
+            }
+        }
+        var++;
+    }
+
+    return assignment;
+}
+
 void test_sat_solver() {
     // string temp;
     int num_variables, num_clauses;
